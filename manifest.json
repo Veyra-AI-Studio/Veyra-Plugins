@@ -1,0 +1,10 @@
+{
+  "schemaVersion":1,
+  "id":"project-notes",
+  "name":"Project Notes",
+  "description":"A demonstration metadata manifest for organizing public project information.",
+  "version":"0.1.0",
+  "source":"native",
+  "permissions":["read:public"],
+  "tools":[{"name":"summarize","description":"Summarize supplied public project text.","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}}]
+}
