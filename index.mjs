@@ -22,9 +22,22 @@ function boundedJson(value) {
     if (typeof v !== "object") fail("Expected JSON-compatible data");
     if (seen.has(v)) fail("Metadata must not be cyclic");
     seen.add(v);
-    if (!Array.isArray(v)) object(v, "Metadata");
-    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(v))) {
-      if (Array.isArray(v) && key === "length") continue;
+    const array = Array.isArray(v);
+    if (array) {
+      if (Object.getPrototypeOf(v) !== Array.prototype) fail("Metadata arrays must be dense plain JSON");
+      if (v.length > 12000) fail("Metadata is too complex");
+    } else object(v, "Metadata");
+    const descriptors = Object.getOwnPropertyDescriptors(v);
+    const keys = Reflect.ownKeys(descriptors);
+    // JSON.stringify fills holes with null and silently drops extra array
+    // properties and symbol keys. Reject these rather than reviewing a changed value.
+    if (array && keys.length !== v.length + 1) fail("Metadata arrays must be dense plain JSON");
+    for (const key of keys) {
+      if (typeof key !== "string") fail("Metadata must be plain JSON");
+      if (array && key === "length") continue;
+      if (array && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= v.length))
+        fail("Metadata arrays must be dense plain JSON");
+      const descriptor = descriptors[key];
       if (BAD_KEYS.has(key)) fail("Unsafe metadata key: " + key);
       if (!("value" in descriptor) || !descriptor.enumerable) fail("Metadata must be plain JSON");
       walk(descriptor.value, depth + 1);
@@ -187,6 +200,10 @@ export function fingerprintManifest(manifest) {
 export function createReviewReceipt(manifest, {confirmed, approvedTools, approvedPermissions} = {}) {
   const m = validateManifest(manifest);
   if (confirmed !== true) fail("Explicit review confirmation is required");
+  // Validate before Array.some, which skips holes, and before spreading or
+  // iterating caller-supplied arrays. Use the normalized approval values.
+  if (Array.isArray(approvedTools)) approvedTools = boundedJson(approvedTools);
+  if (Array.isArray(approvedPermissions)) approvedPermissions = boundedJson(approvedPermissions);
   if (!Array.isArray(approvedTools) || !approvedTools.length || new Set(approvedTools).size !== approvedTools.length ||
       approvedTools.some(name => !m.tools.some(t => t.name === name))) fail("Approve specific declared tools");
   if (!Array.isArray(approvedPermissions) || approvedPermissions.length !== m.permissions.length ||

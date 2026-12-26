@@ -83,3 +83,36 @@ test('explicit local metadata install/remove does not mutate inputs or authorize
   assert.deepEqual(removeManifest(installed,m.id),[]);
   assert.equal(installed.length,1);
 });
+
+test('SDK rejects sparse or non-JSON arrays and keys without silently discarding data',()=>{
+  const sparse=manifest();
+  sparse.tools[0].inputSchema.required=Array(1);
+  assert.throws(()=>validateManifest(sparse),/dense plain JSON|plain JSON/);
+  const extra=manifest();
+  extra.permissions.undeclared='not part of the JSON representation';
+  assert.throws(()=>validateManifest(extra),/dense plain JSON|plain JSON/);
+  const custom=manifest();
+  Object.setPrototypeOf(custom.permissions,Object.create(Array.prototype));
+  assert.throws(()=>validateManifest(custom),/dense plain JSON|plain JSON/);
+  const hidden=manifest();
+  hidden.tools[0].inputSchema[Symbol('hidden')]='not part of JSON';
+  assert.throws(()=>validateManifest(hidden),/plain JSON/);
+  const imported=load('mcp-tools.json');
+  imported.result.tools.length=1000;
+  assert.throws(()=>importMcpTools(metadata(),imported),/complex|dense plain JSON/);
+});
+test('review receipts cannot be created from sparse or non-JSON approvals',()=>{
+  const m=manifest();
+  const confirmed={confirmed:true,approvedTools:['summarize'],approvedPermissions:['read:public']};
+  const missingTool={...confirmed,approvedTools:Array(1)};
+  assert.throws(()=>createReviewReceipt(m,missingTool),/dense plain JSON|declared tools/);
+  const missingPermission={...confirmed,approvedPermissions:Array(1)};
+  assert.throws(()=>createReviewReceipt(m,missingPermission),/dense plain JSON|declared permission/);
+  const extra=[...confirmed.approvedTools];
+  extra.note='ignored metadata';
+  assert.throws(()=>createReviewReceipt(m,{...confirmed,approvedTools:extra}),/dense plain JSON|plain JSON/);
+  const valid=createReviewReceipt(m,confirmed);
+  assert.ok(matchesReviewReceipt(m,valid));
+  assert.deepEqual(valid.approvedTools,['summarize']);
+  assert.deepEqual(valid.approvedPermissions,['read:public']);
+});
